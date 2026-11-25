@@ -129,30 +129,50 @@ build_table_output_verification_stage <- function(
   verification_reference_totals <- dplyr::bind_rows(lapply(
     names(verification_codes),
     function(variable) source_total(variable, verification_codes[[variable]])
-  ))
+  )) |>
+    dplyr::mutate(
+      Percentage_CONDACTN = Population_CONDACTN /
+        Population_CONDACTN[Variable == "poblacion_total"] * 100,
+      Participation_CONDACTN = Income_Millions_CONDACTN /
+        Income_Millions_CONDACTN[Variable == "poblacion_total"] * 100
+    )
 
   # Historical Point C04.2: compare the sixteen Total entries in both tables.
   table1_totals <- population_distribution_table_num |>
     dplyr::filter(as.character(Decile) == "Total") |>
-    dplyr::transmute(Variable = as.character(Variable),
-                     Population_Table1 = Population)
+    dplyr::transmute(
+      Variable = as.character(Variable),
+      Population_Table1 = Population,
+      Percentage_Table1 = Percentage
+    )
   table2_totals <- income_concentration_table_num |>
     dplyr::filter(as.character(Decile) == "Total") |>
-    dplyr::transmute(Variable = as.character(Variable),
-                     Income_Millions_Table2 = Income_Millions)
+    dplyr::transmute(
+      Variable = as.character(Variable),
+      Income_Millions_Table2 = Income_Millions,
+      Participation_Table2 = Participation
+    )
 
   total_verification <- verification_reference_totals |>
     dplyr::left_join(table1_totals, by = "Variable") |>
     dplyr::left_join(table2_totals, by = "Variable") |>
     dplyr::mutate(
       Population_Difference = Population_Table1 - Population_CONDACTN,
+      Percentage_Difference = Percentage_Table1 - Percentage_CONDACTN,
       Income_Difference = Income_Millions_Table2 - Income_Millions_CONDACTN,
+      Participation_Difference = Participation_Table2 - Participation_CONDACTN,
       Table1_Total_OK = is.finite(Population_Table1) &
+        is.finite(Percentage_Table1) &
         is.finite(Population_Difference) &
-        abs(Population_Difference) <= verification_tolerance,
+        is.finite(Percentage_Difference) &
+        abs(Population_Difference) <= verification_tolerance &
+        abs(Percentage_Difference) <= verification_tolerance,
       Table2_Total_OK = is.finite(Income_Millions_Table2) &
+        is.finite(Participation_Table2) &
         is.finite(Income_Difference) &
-        abs(Income_Difference) <= verification_tolerance
+        is.finite(Participation_Difference) &
+        abs(Income_Difference) <= verification_tolerance &
+        abs(Participation_Difference) <= verification_tolerance
     )
 
   # Historical Point C04.3(h): reconstruct D1–D10 independently from CONDACTN.

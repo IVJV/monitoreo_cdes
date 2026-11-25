@@ -119,7 +119,8 @@ source_copy <- source_data
 table1_copy <- table1
 table2_copy <- table2
 
-# Valid results: all four checks, 352 individual comparisons and evidence.
+# Valid results: all four checks, 352 indicator and Total/decile combinations,
+# and 704 statistical values.
 result <- build_table_output_verification_stage(source_data, table1, table2)
 expected_checks <- c(
   "table1_total_consistency", "table2_total_consistency",
@@ -129,7 +130,7 @@ assert(isTRUE(result$verification_approved), "C04 rejected valid tables")
 assert(identical(result$total_discrepancies, 0L), "C04 reported false discrepancies")
 assert(identical(as.integer(result$verification_summary$Verificaciones),
                  c(16L, 16L, 160L, 160L)),
-       "C04 did not perform the expected 352 comparisons")
+       "C04 did not verify the expected 352 indicator and Total/decile combinations")
 assert(all(result$verification_summary$Resultado == "OK"),
        "C04 did not approve all four checks")
 assert(identical(as.character(result$validation_evidence$check_id), expected_checks) &&
@@ -138,7 +139,22 @@ assert(identical(as.character(result$validation_evidence$check_id), expected_che
 assert(identical(source_data, source_copy) &&
          identical(table1, table1_copy) && identical(table2, table2_copy),
        "C04 modified the source or table inputs")
-cat("PASS: valid synthetic data and four C04 checks (352 comparisons)\n")
+# The independent Total references must also contain both percentage measures.
+expected_totals <- reference[reference$Decile == "Total", , drop = FALSE]
+total_verification <- result$total_verification
+idx_reference <- match(total_verification$Variable, expected_totals$Variable)
+assert(nrow(total_verification) == 16L && !anyNA(idx_reference) &&
+         !anyDuplicated(idx_reference),
+       "C04 did not preserve the sixteen Total entries")
+assert(all(abs(total_verification$Percentage_CONDACTN -
+                 expected_totals$Percentage[idx_reference]) <= result$verification_tolerance) &&
+         all(abs(total_verification$Percentage_Difference) <= result$verification_tolerance),
+       "C04 did not reconstruct or compare the Total population percentages correctly")
+assert(all(abs(total_verification$Participation_CONDACTN -
+                 expected_totals$Participation[idx_reference]) <= result$verification_tolerance) &&
+         all(abs(total_verification$Participation_Difference) <= result$verification_tolerance),
+       "C04 did not reconstruct or compare the Total income participation correctly")
+cat("PASS: valid synthetic data and four C04 checks (352 combinations, 704 values)\n")
 
 # Deliberately corrupt one result for each mandatory control.
 idx_total <- which(table1$Variable == "empleo_adecuado" & table1$Decile == "Total")
@@ -153,6 +169,16 @@ expect_stage_failure(source_data, bad_table1, table2, "table1_total_consistency"
 bad_table2 <- table2
 bad_table2$Income_Millions[idx_total] <- bad_table2$Income_Millions[idx_total] + 0.01
 expect_stage_failure(source_data, table1, bad_table2, "table2_total_consistency")
+
+# Reject altered Total percentages without changing the absolute measures.
+bad_table1 <- table1
+bad_table1$Percentage[idx_total] <- bad_table1$Percentage[idx_total] + 1
+expect_stage_failure(source_data, bad_table1, table2, "table1_total_consistency")
+
+bad_table2 <- table2
+bad_table2$Participation[idx_total] <- bad_table2$Participation[idx_total] + 1
+expect_stage_failure(source_data, table1, bad_table2, "table2_total_consistency")
+cat("PASS: altered Total percentages and participation are rejected\n")
 
 bad_table1 <- table1
 bad_table1$Percentage[idx_decile] <- bad_table1$Percentage[idx_decile] + 1

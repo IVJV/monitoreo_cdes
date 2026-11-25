@@ -34,15 +34,15 @@ build_stage_C04_control_definitions <- function() {
     diagnostics = list(
       audit_diagnostic(
         audit_group = "table1_total_consistency",
-        audit_label = "Distribución poblacional — Totales de población",
+        audit_label = "Distribución poblacional — Población y porcentajes del Total",
         audit_description =
-          "Comparación de los totales de población de los 16 indicadores."
+          "Comparación de la población y los porcentajes de los 16 indicadores en la columna Total."
       ),
       audit_diagnostic(
         audit_group = "table2_total_consistency",
-        audit_label = "Concentración del ingreso per cápita — Totales",
+        audit_label = "Concentración del ingreso per cápita — Valores y participación del Total",
         audit_description =
-          "Comparación de los totales derivados del ingreso per cápita de los 16 indicadores, expresados en millones de USD."
+          "Comparación del ingreso per cápita, expresado en millones de USD, y su participación porcentual para los 16 indicadores en la columna Total."
       ),
       audit_diagnostic(
         audit_group = "table1_decile_consistency",

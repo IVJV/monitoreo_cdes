@@ -477,7 +477,13 @@ verification_reference_totals <- bind_rows(
   lapply(names(verification_codes), function(variable) {
     source_total(variable, verification_codes[[variable]])
   })
-)
+) %>%
+  mutate(
+    Percentage_CONDACTN =
+      Population_CONDACTN / Population_CONDACTN[Variable == "poblacion_total"] * 100,
+    Participation_CONDACTN =
+      Income_Millions_CONDACTN / Income_Millions_CONDACTN[Variable == "poblacion_total"] * 100
+  )
 
 
 ###--------------------------------------------------------------------------###
@@ -486,11 +492,19 @@ verification_reference_totals <- bind_rows(
 # f. Extract Table 1 and Table 2 totals
 table1_totals <- population_distribution_table_num %>%
   filter(as.character(Decile) == "Total") %>%
-  transmute(Variable = as.character(Variable), Population_Table1 = Population)
+  transmute(
+    Variable = as.character(Variable),
+    Population_Table1 = Population,
+    Percentage_Table1 = Percentage
+  )
 
 table2_totals <- income_concentration_table_num %>%
   filter(as.character(Decile) == "Total") %>%
-  transmute(Variable = as.character(Variable), Income_Millions_Table2 = Income_Millions)
+  transmute(
+    Variable = as.character(Variable),
+    Income_Millions_Table2 = Income_Millions,
+    Participation_Table2 = Participation
+  )
 
 # g. Compare total columns against original CONDACTN
 verification_tolerance <- 1e-6
@@ -500,9 +514,21 @@ total_verification <- verification_reference_totals %>%
   left_join(table2_totals, by = "Variable") %>%
   mutate(
     Population_Difference = Population_Table1 - Population_CONDACTN,
+    Percentage_Difference = Percentage_Table1 - Percentage_CONDACTN,
     Income_Difference = Income_Millions_Table2 - Income_Millions_CONDACTN,
-    Table1_Total_OK = !is.na(Population_Table1) & abs(Population_Difference) <= verification_tolerance,
-    Table2_Total_OK = !is.na(Income_Millions_Table2) & abs(Income_Difference) <= verification_tolerance
+    Participation_Difference = Participation_Table2 - Participation_CONDACTN,
+
+    Table1_Total_OK =
+      is.finite(Population_Difference) &
+      is.finite(Percentage_Difference) &
+      abs(Population_Difference) <= verification_tolerance &
+      abs(Percentage_Difference) <= verification_tolerance,
+
+    Table2_Total_OK =
+      is.finite(Income_Difference) &
+      is.finite(Participation_Difference) &
+      abs(Income_Difference) <= verification_tolerance &
+      abs(Participation_Difference) <= verification_tolerance
   )
 
 
@@ -613,9 +639,9 @@ verification_approved <-
 if (!verification_approved) {
   verification_discrepancies <- bind_rows(
     total_verification %>%
-      filter(!Table1_Total_OK) %>%
+      filter(!is.finite(Population_Difference) | abs(Population_Difference) > verification_tolerance) %>%
       transmute(
-        Control = "Tabla 1 — Total vs CONDACTN",
+        Control = "Tabla 1 — Población (Total) vs CONDACTN",
         Variable,
         Decile = "Total",
         Observed = Population_Table1,
@@ -623,14 +649,34 @@ if (!verification_approved) {
         Difference = Population_Difference
       ),
     total_verification %>%
-      filter(!Table2_Total_OK) %>%
+      filter(!is.finite(Percentage_Difference) | abs(Percentage_Difference) > verification_tolerance) %>%
       transmute(
-        Control = "Tabla 2 — Total vs CONDACTN",
+        Control = "Tabla 1 — Porcentaje (Total) vs CONDACTN",
+        Variable,
+        Decile = "Total",
+        Observed = Percentage_Table1,
+        Expected = Percentage_CONDACTN,
+        Difference = Percentage_Difference
+      ),
+    total_verification %>%
+      filter(!is.finite(Income_Difference) | abs(Income_Difference) > verification_tolerance) %>%
+      transmute(
+        Control = "Tabla 2 — Ingreso (Total) vs CONDACTN",
         Variable,
         Decile = "Total",
         Observed = Income_Millions_Table2,
         Expected = Income_Millions_CONDACTN,
         Difference = Income_Difference
+      ),
+    total_verification %>%
+      filter(!is.finite(Participation_Difference) | abs(Participation_Difference) > verification_tolerance) %>%
+      transmute(
+        Control = "Tabla 2 — Participación (Total) vs CONDACTN",
+        Variable,
+        Decile = "Total",
+        Observed = Participation_Table2,
+        Expected = Participation_CONDACTN,
+        Difference = Participation_Difference
       ),
     decile_verification %>%
       filter(is.na(Population_Table1) | abs(Population_Difference) > verification_tolerance) %>%
@@ -681,7 +727,7 @@ if (!verification_approved) {
     "Totales Tabla 2 vs CONDACTN: ", if (table2_total_ok) "OK" else "ERROR", "\n",
     "D1-D10 Tabla 1 vs CONDACTN: ", if (table1_deciles_ok) "OK" else "ERROR", "\n",
     "D1-D10 Tabla 2 vs CONDACTN: ", if (table2_deciles_ok) "OK" else "ERROR", "\n",
-    "Discrepancias: ", total_discrepancies,
+    "Discrepancias (cruces de indicador y categoría por tabla): ", total_discrepancies,
     "\n\nDETALLE DE DISCREPANCIAS\n\n",
     paste(capture.output(print(as.data.frame(verification_discrepancies), row.names = FALSE)), collapse = "\n"),
     "\n\n============================================================\n",
