@@ -102,10 +102,24 @@ prepare_stage_c_storage_records <- function(context) {
 # ==============================================================================
 # Stage C04 — Transactional persistence of approved statistical results
 # ==============================================================================
-# Keep the existing publication gate during the transition. No existing period
-# or indicator catalog is overwritten; historical revision policy is pending.
+# No existing period or indicator catalog is overwritten; historical revision
+# policy is pending. Authorization and numeric evidence are checked before writing.
 
-persist_stage_c_results <- function(context, con) {
+# One connection configuration for production and integration QA.
+connect_stage_c_postgresql <- function() {
+  vars <- c("PGHOST", "PGPORT", "PGDATABASE", "PGUSER", "PGPASSWORD",
+            "PGSSLMODE", "PGCHANNELBINDING")
+  if (!all(nzchar(Sys.getenv(vars))) ||
+      !identical(Sys.getenv("PGDATABASE"), "monitoreo_cdes") ||
+      !identical(Sys.getenv("PGSSLMODE"), "require") ||
+      !identical(Sys.getenv("PGCHANNELBINDING"), "require"))
+    stop("Configuración PostgreSQL incompleta o incompatible con monitoreo_cdes.")
+
+  DBI::dbConnect(RPostgres::Postgres(),
+                 dbname = Sys.getenv("PGDATABASE"), connect_timeout = 15)
+}
+
+persist_stage_c_results <- function(context, con = NULL) {
   approved <- context$stage_C04
   evidence <- approved$validation_evidence
   expected_checks <- c(
@@ -158,6 +172,12 @@ persist_stage_c_results <- function(context, con) {
     }
   }
 
+  # When no connection is supplied, own its entire lifecycle. This occurs
+  # only after the C04 authorization and numeric evidence checks above.
+  if (is.null(con)) {
+    con <- connect_stage_c_postgresql()
+    on.exit(DBI::dbDisconnect(con), add = TRUE)
+  }
   if (!DBI::dbIsValid(con)) stop("Se requiere una conexión PostgreSQL válida.")
 
   # Compare rows by their physical keys rather than database return order.

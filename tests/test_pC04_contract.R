@@ -1,12 +1,12 @@
 # ==============================================================================
 # Stage C04 — Independent verification contract tests (synthetic input)
 # Run from the project root: Rscript tests/test_pC04_contract.R
-# No ENEMDU microdata, report generation or production publication is required.
+# No ENEMDU microdata, report generation or database connection is required.
 # ==============================================================================
 
 source("R/validation_errors.R")
 source("R/C04_verificacion_tablas.R")
-source("R/C04_publicacion_resultados.R")
+source("R/C04_persistencia_resultados.R")
 
 assert <- function(condition, message) {
   if (!isTRUE(condition)) stop(message, call. = FALSE)
@@ -36,15 +36,11 @@ expect_stage_failure <- function(data, table1, table2, check_id,
   }
 }
 
-expect_publication_blocked <- function(context, output_root) {
-  outcome <- tryCatch(
-    publish_stage_c_results(context, output_root = output_root),
-    error = identity
-  )
-  assert(inherits(outcome, "error"),
-         "The publisher accepted C04 without valid approval")
-  assert(!dir.exists(output_root),
-         "The publisher created an output directory before approval")
+expect_persistence_blocked <- function(context) {
+  outcome <- tryCatch(persist_stage_c_results(context), error = identity)
+  assert(inherits(outcome, "error") &&
+           grepl("Persistencia no autorizada", conditionMessage(outcome), fixed = TRUE),
+         "Persistence did not reject the invalid C04 approval before connecting")
 }
 
 # Deliberately small, independently calculable reference:
@@ -222,42 +218,25 @@ cat("PASS: failed verification evidence is available to the audit report\n")
 
 cat("PASS: altered values and incomplete/duplicated tables are rejected\n")
 
-# The separate publication gate must not write files without C04 approval.
+# The persistence gate must reject invalid approval before opening a connection.
 approved <- result
 approved$stage_passed <- TRUE
-context <- list(
-  stage_C01 = list(period_file = "2008_12", period_title = "DICIEMBRE 2008"),
-  stage_C02 = list(population_distribution_table_num = table1),
-  stage_C03 = list(income_concentration_table_num = table2),
-  stage_C04 = approved
-)
+context <- list(stage_C04 = approved)
+
+# A connection attempt in this synthetic test is always an error.
+connect_stage_c_postgresql <- function() stop("Unexpected PostgreSQL connection")
 
 bad_context <- context
 bad_context$stage_C04$verification_approved <- FALSE
-expect_publication_blocked(bad_context, tempfile("c04_rejected_"))
+expect_persistence_blocked(bad_context)
 
 bad_context <- context
 bad_context$stage_C04$validation_evidence$passed[1] <- FALSE
-expect_publication_blocked(bad_context, tempfile("c04_rejected_"))
-cat("PASS: publication is blocked without valid C04 approval\n")
-# Verify XLSX package integrity on a workbook produced by openxlsx.
-# The package check must repair phantom drawing relations, if emitted,
-# without changing the numeric contents or the visible worksheet.
-source("R/reporting_publication_format.R")
-test_wb <- openxlsx::createWorkbook()
-openxlsx::addWorksheet(test_wb, "Prueba")
-openxlsx::writeData(test_wb, "Prueba", data.frame(
-  Codigo = c("A", "B"), Valor = c(1.25, 2.50)
-))
-test_xlsx <- tempfile("c04_package_test_", fileext = ".xlsx")
-openxlsx::saveWorkbook(test_wb, test_xlsx, overwrite = TRUE)
-stage_c_xlsx_package_check(test_xlsx, repair = TRUE)
-stage_c_xlsx_package_check(test_xlsx, repair = FALSE)
-roundtrip <- openxlsx::read.xlsx(test_xlsx)
-assert(identical(as.character(roundtrip$Codigo), c("A", "B")) &&
-         isTRUE(all.equal(as.numeric(roundtrip$Valor), c(1.25, 2.50))),
-       "The XLSX package repair changed the worksheet values")
-unlink(test_xlsx)
-cat("PASS: XLSX package has no dangling drawings and retains its values\n")
+expect_persistence_blocked(bad_context)
+
+bad_context <- context
+bad_context$stage_C04$stage_passed <- FALSE
+expect_persistence_blocked(bad_context)
+cat("PASS: persistence is blocked without valid C04 approval\n")
 
 cat("PC04 CONTRACT TESTS: ALL PASSED\n")

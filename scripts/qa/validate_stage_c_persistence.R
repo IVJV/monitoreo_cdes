@@ -5,25 +5,8 @@
 # ==============================================================================
 
 main <- function() {
-  files <- c(
-    "validation_errors.R",
-    "A01_ingesta_enemdu.R",
-    "A02_identificadores_enemdu.R",
-    "A03_tratamiento_ingpc.R",
-    "A04_deciles_ingpc.R",
-    "A05_diseno_muestral_enemdu.R",
-    "A06_media_ingpc_por_decil_ajustada_por_diseno_muestral.R",
-    "B01_validacion_exploracion_condactn.R",
-    "B02_clasificacion_poblacion.R",
-    "C01_recepcion_entrada.R",
-    "C02_distribucion_poblacion_por_decil.R",
-    "C03_concentracion_ingreso_por_decil.R",
-    "C04_verificacion_tablas.R",
-    "control_catalog.R",
-    "report_context.R",
-    "C04_persistencia_resultados.R"
-  )
-  invisible(lapply(file.path("R", files), source))
+  source("scripts/load_rap.R")
+  source("R/C04_persistencia_resultados.R")
 
   context <- build_report_context("data/raw/ENEMDU_2008_12.sav")
   stopifnot(isTRUE(context$stage_C04$verification_approved),
@@ -45,14 +28,7 @@ main <- function() {
             grepl("no corresponden a los verificados en C04", conditionMessage(outcome), fixed = TRUE))
   cat("PASS: Values altered after verification are rejected\n")
 
-  vars <- c("PGHOST", "PGPORT", "PGDATABASE", "PGUSER", "PGPASSWORD",
-            "PGSSLMODE", "PGCHANNELBINDING")
-  stopifnot(all(nzchar(Sys.getenv(vars))),
-            identical(Sys.getenv("PGDATABASE"), "monitoreo_cdes"),
-            identical(Sys.getenv("PGSSLMODE"), "require"),
-            identical(Sys.getenv("PGCHANNELBINDING"), "require"))
-  con <- DBI::dbConnect(RPostgres::Postgres(),
-                        dbname = Sys.getenv("PGDATABASE"), connect_timeout = 15)
+  con <- connect_stage_c_postgresql()
   on.exit(DBI::dbDisconnect(con), add = TRUE)
 
   first <- persist_stage_c_results(context, con)

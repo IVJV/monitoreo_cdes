@@ -122,6 +122,18 @@ qa_main <- function() {
   for (test in unit_tests)
     run_rscript(paste("Contract test:", test), test)
 
+  # Existing legacy publications, if any, must not be created or changed by
+  # reporting. Preserve them until an explicit archival decision is made.
+  publication_snapshot <- function() {
+    root <- "output/publications"
+    if (!dir.exists(root)) return(NULL)
+    paths <- sort(list.files(root, recursive = TRUE, all.files = TRUE,
+                             no.. = TRUE, full.names = TRUE))
+    info <- file.info(paths)
+    list(paths = paths, mtime = info$mtime, hashes = tools::md5sum(paths))
+  }
+  publications_before <- publication_snapshot()
+
   # A single runner builds A01-C04 once and renders both reports from
   # the same context before any HTML integration tests are executed.
   run_rscript(
@@ -129,6 +141,10 @@ qa_main <- function() {
     "scripts/reporting/render_reports.R",
     c(input_file, "both")
   )
+
+  if (!identical(publications_before, publication_snapshot()))
+    stop("Reporting created or modified legacy individual publications.")
+  cat("PASS: No individual publications created or modified\n")
 
   for (test in integration_tests)
     run_rscript(paste("Rendered HTML test:", test), test)

@@ -141,28 +141,6 @@
 }
 
 /* -----------------------------------------------------------------------------
-   4b. Tables with an attached Excel download link
-   ----------------------------------------------------------------------------- */
-/* The report groups each published table and its download in a semantic wrapper.
-   Spacing belongs to the table component, not to global Quarto output margins. */
-.table-attached-download .cell-output-display {
-  margin-bottom: 0 !important;
-}
-
-.table-attached-download .overflow-auto {
-  margin-bottom: 0 !important;
-}
-
-.table-attached-download > p {
-  margin-top: 8px !important;
-  margin-bottom: 0 !important;
-}
-
-.table-attached-download {
-  margin-bottom: 42px;
-}
-
-/* -----------------------------------------------------------------------------
    5. Grouped / hierarchical table headers
    ----------------------------------------------------------------------------- */
 /*
