@@ -23,3 +23,6 @@ data/reference/
 output/
 /.quarto/
 **/*.quarto_ipynb
+
+# Local environment variables
+/.Renviron
