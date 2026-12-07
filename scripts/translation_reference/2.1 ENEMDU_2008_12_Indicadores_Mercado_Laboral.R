@@ -164,7 +164,7 @@ for (variable in names(auxiliary_variable_labels)) {
 
 
 ###--------------------------------------------------------------------------###
-###               B02.4 Hierarchical population table                         ###
+###               B02.4 Hierarchical population table                        ###
 ###--------------------------------------------------------------------------###
 # a. Define hierarchical order and parent category
 population_hierarchy <- data.frame(
@@ -246,7 +246,7 @@ if (any(abs(condactn_validation_difference) > 1e-8)) {
 
 
 ###--------------------------------------------------------------------------###
-###               B02.6 Visual grouping and hierarchical table                ###
+###               B02.6 Visual grouping and hierarchical table               ###
 ###--------------------------------------------------------------------------###
 # Create technical visual table; Visual_Group is a display grouping
 # [Distinct from the conceptual Level/Parent hierarchy defined in Point 2.4]
