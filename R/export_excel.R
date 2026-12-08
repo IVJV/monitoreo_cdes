@@ -84,12 +84,12 @@ write_excel_workbook <- function(records, path) {
                                                        borderColour = "#FFFFFF",
                                                        borderStyle = "thin")
 
-  write_merged("DISTRIBUCIÓN Y CONCENTRACIÓN DEL INGRESO PER CÁPITA POR DECILES", 1L, 1:24, title)
+  write_merged("DISTRIBUCIÓN Y CONCENTRACIÓN DEL INGRESO PER CÁPITA DE LA POBLACIÓN TOTAL POR DECILES", 1L, 1:24, title)
   write_merged("DISTRIBUCIÓN",
                2L, 3:13, group1)
   write_merged("CONCENTRACIÓN",
                2L, 14:24, group2)
-  write_merged("Población y porcentaje (%)", 3L, 3:13, subtitle)
+  write_merged("Población y porcentaje respecto de la población total (%)", 3L, 3:13, subtitle)
   write_merged("Millones de USD y participación (%)", 3L, 14:24, subtitle)
   # Shared row headers span the three header levels, as in the reference workbook.
   openxlsx::writeData(wb, sheet, matrix(c("Periodo", "Indicador"), nrow = 1L),
@@ -175,12 +175,103 @@ write_excel_workbook <- function(records, path) {
                      gridExpand = TRUE, stack = TRUE)
   openxlsx::addStyle(wb, sheet, right_boundary_style, rows = all_rows[-1L], cols = c(1L, 2L, 13L),
                      gridExpand = TRUE, stack = TRUE)
-  openxlsx::setColWidths(wb, sheet, cols = 1:2, widths = c(12, 45))
+  # A single explanatory note follows the final period, outside the data grid.
+  note_row <- tail(all_rows, 1L) + 2L
+  note_style <- openxlsx::createStyle(fontSize = 10, fontColour = "#000000",
+                                      halign = "left", valign = "center", wrapText = TRUE)
+  write_merged(paste0("Nota: Los porcentajes de distribución se calculan sobre el total de la población ",
+                      "y los de concentración sobre el total del ingreso, tanto para cada decil ",
+                      "como para el total general."), note_row, 1:24, note_style)
+  openxlsx::setRowHeights(wb, sheet, rows = note_row, heights = 24)
+  openxlsx::setColWidths(wb, sheet, cols = 1:2, widths = c(9.14453125, 45))
   openxlsx::setColWidths(wb, sheet, cols = 3:24, widths = 14)
   openxlsx::setRowHeights(wb, sheet, rows = 1:4, heights = c(27, 24, 20, 22))
   openxlsx::freezePane(wb, sheet, firstActiveRow = 5L, firstActiveCol = 3L)
   openxlsx::saveWorkbook(wb, path, overwrite = TRUE)
+  apply_excel_outline(path, indicators, length(periods))
+  verify_excel_outline(path, indicators, length(periods))
   invisible(path)
+}
+
+# Match the manually approved Excel outline (summary rows below each detail).
+# Set the final OOXML attributes after saveWorkbook, so serialization cannot drop them.
+excel_outline_spec <- function(indicators, periods) {
+  indicators <- indicators[order(indicators$indicator_order), ]
+  visible <- c("poblacion_total", "menor_15", "pet", "pea",
+               "poblacion_ocupada", "desempleo", "pei")
+  nested <- c("subempleo_tiempo", "subempleo_ingresos")
+  stopifnot(nrow(indicators) == 16L, sum(indicators$indicator_code %in% visible) == 7L,
+            all(nested %in% indicators$indicator_code))
+  levels <- rep(rep(ifelse(indicators$indicator_code %in% visible, 0L,
+                           ifelse(indicators$indicator_code %in% nested, 2L, 1L)),
+                    each = 2L), times = periods)
+  rows <- seq_along(levels) + 4L
+  # A collapsed marker belongs to the first row after each group (Excel default).
+  collapsed <- rows[c(FALSE, head(levels, -1L) > tail(levels, -1L))]
+  stopifnot(length(collapsed) == 3L * periods)
+  list(rows = rows, levels = levels, collapsed = collapsed)
+}
+
+apply_excel_outline <- function(path, indicators, periods) {
+  spec <- excel_outline_spec(indicators, periods)
+  root <- tempfile("excel_outline_")
+  dir.create(root)
+  on.exit(unlink(root, recursive = TRUE), add = TRUE)
+  utils::unzip(path, exdir = root)
+  sheet_path <- file.path(root, "xl", "worksheets", "sheet1.xml")
+  doc <- xml2::read_xml(sheet_path)
+  ns <- c(x = "http://schemas.openxmlformats.org/spreadsheetml/2006/main")
+  nodes <- xml2::xml_find_all(doc, "/x:worksheet/x:sheetData/x:row", ns = ns)
+  row_numbers <- as.integer(xml2::xml_attr(nodes, "r"))
+  positions <- match(spec$rows, row_numbers)
+  stopifnot(!anyNA(positions))
+  for (i in which(spec$levels > 0L)) {
+    node <- nodes[[positions[i]]]
+    xml2::xml_set_attr(node, "hidden", "1")
+    xml2::xml_set_attr(node, "outlineLevel", as.character(spec$levels[i]))
+  }
+  for (r in spec$collapsed) {
+    xml2::xml_set_attr(nodes[[match(r, row_numbers)]], "collapsed", "1")
+  }
+  fmt <- xml2::xml_find_first(doc, "/x:worksheet/x:sheetFormatPr", ns = ns)
+  stopifnot(!inherits(fmt, "xml_missing"))
+  xml2::xml_set_attr(fmt, "outlineLevelRow", "2")
+  # Explicitly retain the default (summary below, outline symbols visible).
+  outline <- xml2::xml_find_first(doc, "/x:worksheet/x:sheetPr/x:outlinePr", ns = ns)
+  if (!inherits(outline, "xml_missing")) xml2::xml_set_attr(outline, "summaryBelow", "1")
+  views <- xml2::xml_find_all(doc, "/x:worksheet/x:sheetViews/x:sheetView", ns = ns)
+  for (view in views) xml2::xml_set_attr(view, "showOutlineSymbols", "1")
+  xml2::write_xml(doc, sheet_path)
+  archive <- tempfile("excel_outlined_", tmpdir = normalizePath(dirname(path), winslash = "/", mustWork = TRUE), fileext = ".xlsx")
+  on.exit(unlink(archive), add = TRUE)
+  zip::zipr(archive, files = list.files(root, recursive = TRUE, all.files = TRUE,
+                                        no.. = TRUE), root = root,
+            include_directories = FALSE, mode = "mirror")
+  # The caller supplies a staging path; a failure cannot replace the published workbook.
+  if (!file.copy(archive, path, overwrite = TRUE)) stop("No se pudo guardar la agrupación Excel.")
+  invisible(path)
+}
+
+verify_excel_outline <- function(path, indicators, periods) {
+  spec <- excel_outline_spec(indicators, periods)
+  root <- tempfile("excel_outline_qa_")
+  dir.create(root)
+  on.exit(unlink(root, recursive = TRUE), add = TRUE)
+  utils::unzip(path, files = "xl/worksheets/sheet1.xml", exdir = root)
+  doc <- xml2::xml_ns_strip(xml2::read_xml(file.path(root, "xl", "worksheets", "sheet1.xml")))
+  nodes <- xml2::xml_find_all(doc, "/worksheet/sheetData/row")
+  row_numbers <- as.integer(xml2::xml_attr(nodes, "r"))
+  hidden <- xml2::xml_attr(nodes, "hidden") %in% c("1", "true")
+  collapsed <- xml2::xml_attr(nodes, "collapsed") %in% c("1", "true")
+  levels <- as.integer(xml2::xml_attr(nodes, "outlineLevel"))
+  levels[is.na(levels)] <- 0L
+  fmt <- xml2::xml_find_first(doc, "/worksheet/sheetFormatPr")
+  stopifnot(setequal(row_numbers[hidden], spec$rows[spec$levels > 0L]),
+            identical(levels[match(spec$rows, row_numbers)], spec$levels),
+            all(levels[!row_numbers %in% spec$rows] == 0L),
+            setequal(row_numbers[collapsed], spec$collapsed),
+            xml2::xml_attr(fmt, "outlineLevelRow") == "2")
+  invisible(TRUE)
 }
 
 # Read back by explicit statistical keys, independently of the write mapping.
@@ -200,7 +291,9 @@ verify_excel_file <- function(records, path) {
   stopifnot(nrow(header) == 3L, ncol(header) == 24L,
             identical(as.character(unlist(header[3L, ], use.names = FALSE)),
                       c("Periodo", "Indicador", deciles, deciles)))
-  data <- openxlsx::read.xlsx(path, sheet = sheet, startRow = 5L, colNames = FALSE,
+  # Read only statistical rows: the explanatory note is not a data record.
+  last_data_row <- 4L + 2L * n * length(periods)
+  data <- openxlsx::read.xlsx(path, sheet = sheet, rows = 5L:last_data_row, colNames = FALSE,
                               skipEmptyRows = FALSE, skipEmptyCols = FALSE,
                               fillMergedCells = TRUE, detectDates = FALSE)
   stopifnot(nrow(data) == 2L * n * length(periods), ncol(data) == 24L,
@@ -233,14 +326,16 @@ verify_excel_file <- function(records, path) {
 export_excel <- function(path = "output/excel/monitoreo_cdes.xlsx") {
   records <- read_approved_results()
   dir.create(dirname(path), recursive = TRUE, showWarnings = FALSE)
-  staging <- tempfile(".excel_stage_", tmpdir = dirname(path), fileext = ".xlsx")
+  staging <- tempfile(".excel_stage_", tmpdir = normalizePath(dirname(path), winslash = "/", mustWork = TRUE), fileext = ".xlsx")
   on.exit(unlink(staging), add = TRUE)
   write_excel_workbook(records, staging)
   verify_excel_file(records, staging)
+  verify_excel_outline(staging, records$indicators,
+                       length(unique(records$distribution_concentration_ingpc$period_code)))
   # Preserve the previous workbook if replacement fails (e.g. locked by Excel).
   backup <- NULL
   if (file.exists(path)) {
-    backup <- tempfile(".excel_previous_", tmpdir = dirname(path), fileext = ".xlsx")
+    backup <- tempfile(".excel_previous_", tmpdir = normalizePath(dirname(path), winslash = "/", mustWork = TRUE), fileext = ".xlsx")
     if (!file.rename(path, backup)) stop("No se pudo preservar el Excel anterior. Cierre el archivo.")
   }
   if (!file.rename(staging, path)) {

@@ -34,6 +34,36 @@ verify_excel_presentation <- function(path, indicators, periods) {
     expected <- if (r %% 2L == 1L) rep(c("#,##0", "#,##0.00"), each = 11L) else rep("0.0%", 22L)
     stopifnot(identical(observed, expected))
   }
+  # Check the saved outline, not just the number of visible labels.
+  visible_codes <- c("poblacion_total", "menor_15", "pet", "pea",
+                     "poblacion_ocupada", "desempleo", "pei")
+  nested_codes <- c("subempleo_tiempo", "subempleo_ingresos")
+  row_nodes <- xml2::xml_find_all(sheet_doc, "/worksheet/sheetData/row")
+  row_numbers <- as.integer(xml2::xml_attr(row_nodes, "r"))
+  hidden_rows <- row_numbers[xml2::xml_attr(row_nodes, "hidden") %in% c("1", "true")]
+  outline <- as.integer(xml2::xml_attr(row_nodes, "outlineLevel"))
+  outline[is.na(outline)] <- 0L
+  codes <- rep(rep(indicators$indicator_code, each = 2L), times = periods)
+  expected_levels <- ifelse(codes %in% visible_codes, 0L,
+                            ifelse(codes %in% nested_codes, 2L, 1L))
+  stopifnot(sum(indicators$indicator_code %in% visible_codes) == 7L,
+            length(hidden_rows) == 18L * periods,
+            setequal(hidden_rows, data_rows[expected_levels > 0L]),
+            identical(outline[match(data_rows, row_numbers)], expected_levels),
+            all(outline[!row_numbers %in% data_rows] == 0L))
+  for (p in seq_len(periods)) {
+    period_rows <- data_rows[(p - 1L) * 2L * n + seq_len(2L * n)]
+    stopifnot(sum(!period_rows %in% hidden_rows) == 14L)
+  }
+  # Excel uses three collapsed markers per period, below the respective detail.
+  # Match the manually approved row layout independently from the exporter.
+  expected_collapsed <- unlist(lapply(seq_len(periods), function(p) {
+    4L + (p - 1L) * 2L * n + c(19L, 25L, 31L)
+  }), use.names = FALSE)
+  stopifnot(setequal(row_numbers[xml2::xml_attr(row_nodes, "collapsed") %in% c("1", "true")],
+                     expected_collapsed),
+            xml2::xml_attr(xml2::xml_find_first(sheet_doc, "/worksheet/sheetFormatPr"),
+                            "outlineLevelRow") == "2")
   # Independent expectations from historical B02.6 and the agreed presentation.
   expected_colors <- c(
     poblacion_total = "4F6FA3", menor_15 = "6F8FB5", pet = "6F8FB5",
@@ -129,16 +159,29 @@ verify_excel_presentation <- function(path, indicators, periods) {
     expected_merges <- c(expected_merges, paste0("A", first, ":A", first + 2L * n - 1L),
                          paste0("B", starts, ":B", starts + 1L))
   }
+  # One blank row separates the table from the note; its position follows the data.
+  note_row <- tail(data_rows, 1L) + 2L
+  expected_merges <- c(expected_merges, paste0("A", note_row, ":X", note_row))
   stopifnot(length(merges) == length(expected_merges), setequal(merges, expected_merges))
+  note <- openxlsx::read.xlsx(path, sheet = excel_sheet_name, rows = note_row,
+                               cols = 1L, colNames = FALSE)
+  stopifnot(identical(as.character(note[1L, 1L]),
+                      paste0("Nota: Los porcentajes de distribución se calculan sobre el total de la población ",
+                             "y los de concentración sobre el total del ingreso, tanto para cada decil ",
+                             "como para el total general.")),
+            horizontal[style_at(1L, note_row)] == "left",
+            vertical[style_at(1L, note_row)] == "center")
+  blank_row <- xml2::xml_find_all(sheet_doc, paste0("/worksheet/sheetData/row[@r='", note_row - 1L, "']/c/v"))
+  stopifnot(length(blank_row) == 0L)
   labels <- openxlsx::read.xlsx(path, sheet = excel_sheet_name, rows = 1:4,
                                 colNames = FALSE, skipEmptyRows = FALSE,
                                 skipEmptyCols = FALSE)
   stopifnot(identical(as.character(labels[1L, 1L]),
-                      "DISTRIBUCIÓN Y CONCENTRACIÓN DEL INGRESO PER CÁPITA POR DECILES"),
+                      "DISTRIBUCIÓN Y CONCENTRACIÓN DEL INGRESO PER CÁPITA DE LA POBLACIÓN TOTAL POR DECILES"),
             identical(as.character(unlist(labels[2L, c(3L, 14L)], use.names = FALSE)),
                       c("DISTRIBUCIÓN", "CONCENTRACIÓN")),
             identical(as.character(unlist(labels[3L, c(3L, 14L)], use.names = FALSE)),
-                      c("Población y porcentaje (%)", "Millones de USD y participación (%)")))
+                      c("Población y porcentaje respecto de la población total (%)", "Millones de USD y participación (%)")))
   pane <- xml2::xml_find_first(sheet_doc, "/worksheet/sheetViews/sheetView/pane")
   stopifnot(xml2::xml_attr(pane, "xSplit") == "2", xml2::xml_attr(pane, "ySplit") == "4")
   invisible(TRUE)
@@ -158,9 +201,10 @@ validate_excel_export <- function() {
   verify_excel_file(reference, path)
   cat("PASS: Excel headers, labels, order, dimensions and numeric readback\n")
   verify_excel_presentation(path, reference$indicators, first$periods)
-  cat("PASS: Excel number formats, visual groups, bold emphasis, white indicator separators, grey title, blue headers, blue-grey block outlines, cell alignment, concise headers, merged ranges, frozen panes and no formulas\n")
+  cat("PASS: Excel number formats, visual groups, bold emphasis, white indicator separators, grey title, blue headers, blue-grey block outlines, cell alignment, headers, explanatory note, grouped rows (7 of 16 indicators visible per period), merged ranges, frozen panes and no formulas\n")
 
   second <- export_excel(path)
+  verify_excel_presentation(path, reference$indicators, first$periods)
   stopifnot(identical(first, second), identical(list.files(root, all.files = TRUE, no.. = TRUE),
                                                 "monitoreo_cdes.xlsx"))
   verify_excel_file(reference, path)
@@ -198,6 +242,7 @@ validate_excel_export <- function() {
   extended_path <- file.path(root, "extended.xlsx")
   write_excel_workbook(extended, extended_path)
   verify_excel_file(extended, extended_path)
+  verify_excel_presentation(extended_path, extended$indicators, first$periods + 1L)
   cat("PASS: additional period supported without code changes\n")
 
   stopifnot(identical(reference, read_approved_results()))
