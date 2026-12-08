@@ -6,7 +6,9 @@ source("R/approved_results.R")
 source("R/export_excel.R")
 
 # Inspect the actual XLSX XML, including numeric formats and merged ranges.
-verify_excel_presentation <- function(path, n, periods) {
+verify_excel_presentation <- function(path, indicators, periods) {
+  indicators <- indicators[order(indicators$indicator_order), ]
+  n <- nrow(indicators)
   root <- tempfile("excel_xml_")
   dir.create(root)
   on.exit(unlink(root, recursive = TRUE), add = TRUE)
@@ -32,8 +34,95 @@ verify_excel_presentation <- function(path, n, periods) {
     expected <- if (r %% 2L == 1L) rep(c("#,##0", "#,##0.00"), each = 11L) else rep("0.0%", 22L)
     stopifnot(identical(observed, expected))
   }
+  # Independent expectations from historical B02.6 and the agreed presentation.
+  expected_colors <- c(
+    poblacion_total = "4F6FA3", menor_15 = "6F8FB5", pet = "6F8FB5",
+    pea = "8FA8C5", pei = "8FA8C5", poblacion_ocupada = "AABACD", desempleo = "AABACD",
+    empleo_adecuado = "C0CBD8", subempleo = "C0CBD8", otro_empleo_inadecuado = "C0CBD8",
+    empleo_no_remunerado = "C0CBD8", empleo_no_clasificado = "C0CBD8",
+    subempleo_tiempo = "D6DCE4", subempleo_ingresos = "D6DCE4",
+    desempleo_abierto = "D6DCE4", desempleo_oculto = "D6DCE4"
+  )
+  expected_bold <- "poblacion_total"
+  fills <- xml2::xml_find_all(style_doc, "/styleSheet/fills/fill")
+  fonts <- xml2::xml_find_all(style_doc, "/styleSheet/fonts/font")
+  fill_rgb <- toupper(substr(xml2::xml_attr(xml2::xml_find_first(fills, "patternFill/fgColor"),
+                                           "rgb"), 3L, 8L))
+  font_bold <- vapply(fonts, function(font) {
+    b <- xml2::xml_find_first(font, "b")
+    !inherits(b, "xml_missing") && !isTRUE(xml2::xml_attr(b, "val") %in% c("0", "false"))
+  }, logical(1))
+  fill_ids <- as.integer(xml2::xml_attr(xfs, "fillId")) + 1L
+  font_ids <- as.integer(xml2::xml_attr(xfs, "fontId")) + 1L
+  borders <- xml2::xml_find_all(style_doc, "/styleSheet/borders/border")
+  bottoms <- xml2::xml_find_first(borders, "bottom")
+  bottom_styles <- xml2::xml_attr(bottoms, "style")
+  bottom_colors <- toupper(xml2::xml_attr(xml2::xml_find_first(bottoms, "color"), "rgb"))
+  border_ids <- as.integer(xml2::xml_attr(xfs, "borderId")) + 1L
+  # Verify the reference header colour and the neutral period column.
+  style_at <- function(columns, r) {
+    ids <- as.integer(xml2::xml_attr(cells[match(paste0(LETTERS[columns], r), refs)], "s")) + 1L
+    stopifnot(!anyNA(ids))
+    ids
+  }
+  assert_block_edge <- function(ids, edge) {
+    nodes <- xml2::xml_find_first(borders[border_ids[ids]], edge)
+    colours <- xml2::xml_attr(xml2::xml_find_first(nodes, "color"), "rgb")
+    stopifnot(all(xml2::xml_attr(nodes, "style") == "thin"),
+              all(toupper(substr(colours, 3L, 8L)) == "708399"))
+  }
+  alignments <- xml2::xml_find_first(xfs, "alignment")
+  vertical <- xml2::xml_attr(alignments, "vertical")
+  horizontal <- xml2::xml_attr(alignments, "horizontal")
+  for (r in 1:4) {
+    ids <- style_at(1:24, r)
+    stopifnot(all(vertical[ids] == "center"), all(horizontal[ids] == "center"))
+    expected_fill <- if (r == 1L) "E7E6E6" else "2F5496"
+    stopifnot(all(fill_rgb[fill_ids[ids]] == expected_fill))
+    if (r == 1L) {
+      title_font <- xml2::xml_find_first(fonts[font_ids[ids]], "color")
+      stopifnot(all(toupper(substr(xml2::xml_attr(title_font, "rgb"), 3L, 8L)) == "17365D"))
+    }
+    assert_block_edge(style_at(1L, r), "left")
+    assert_block_edge(style_at(24L, r), "right")
+    if (r > 1L) assert_block_edge(style_at(c(1L, 2L, 13L), r), "right")
+  }
+  for (r in data_rows) {
+    i <- ((r - 5L) %% (2L * n)) %/% 2L + 1L
+    code <- indicators$indicator_code[i]
+    # The merged indicator cell has text only on the absolute-value row.
+    columns <- if (r %% 2L == 1L) 2:24 else 3:24
+    styled <- cells[match(paste0(LETTERS[columns], r), refs)]
+    ids <- as.integer(xml2::xml_attr(styled, "s")) + 1L
+    stopifnot(!anyNA(ids),
+              all(fill_rgb[fill_ids[ids]] == unname(expected_colors[code])),
+              identical(unname(font_bold[font_ids[ids]]),
+                        columns %in% c(3L, 14L) | code %in% expected_bold))
+    # The bottom edge of the merged label and both tables must align.
+    separator_cells <- cells[match(paste0(LETTERS[2:24], r), refs)]
+    separator_ids <- as.integer(xml2::xml_attr(separator_cells, "s")) + 1L
+    stopifnot(!anyNA(separator_ids))
+    bottom_ids <- border_ids[separator_ids]
+    stopifnot(!anyNA(bottom_ids))
+    if (r %% 2L == 0L && i < n) {
+      stopifnot(all(bottom_styles[bottom_ids] == "thin"),
+                all(substr(bottom_colors[bottom_ids], 3L, 8L) == "FFFFFF"))
+    } else if (r %% 2L == 0L && i == n) {
+      assert_block_edge(style_at(1:24, r), "bottom")
+    } else {
+      stopifnot(all(is.na(bottom_styles[bottom_ids]) | bottom_styles[bottom_ids] == "none"))
+    }
+    stopifnot(fill_rgb[fill_ids[style_at(1L, r)]] == "FFFFFF",
+              all(vertical[style_at(1:24, r)] == "center"),
+              horizontal[style_at(1L, r)] == "center",
+              horizontal[style_at(2L, r)] == "left",
+              all(horizontal[style_at(3:24, r)] == "right"))
+    assert_block_edge(style_at(1L, r), "left")
+    assert_block_edge(style_at(c(1L, 2L, 13L, 24L), r), "right")
+    if ((r - 5L) %% (2L * n) == 0L) assert_block_edge(style_at(1:24, r), "top")
+  }
   merges <- xml2::xml_attr(xml2::xml_find_all(sheet_doc, "/worksheet/mergeCells/mergeCell"), "ref")
-  expected_merges <- c("A1:X1", "C2:M2", "N2:X2", "C3:M3", "N3:X3")
+  expected_merges <- c("A1:X1", "A2:A4", "B2:B4", "C2:M2", "N2:X2", "C3:M3", "N3:X3")
   for (p in seq_len(periods)) {
     first <- 5L + (p - 1L) * 2L * n
     starts <- first + 2L * (seq_len(n) - 1L)
@@ -41,6 +130,15 @@ verify_excel_presentation <- function(path, n, periods) {
                          paste0("B", starts, ":B", starts + 1L))
   }
   stopifnot(length(merges) == length(expected_merges), setequal(merges, expected_merges))
+  labels <- openxlsx::read.xlsx(path, sheet = excel_sheet_name, rows = 1:4,
+                                colNames = FALSE, skipEmptyRows = FALSE,
+                                skipEmptyCols = FALSE)
+  stopifnot(identical(as.character(labels[1L, 1L]),
+                      "DISTRIBUCIÓN Y CONCENTRACIÓN DEL INGRESO PER CÁPITA POR DECILES"),
+            identical(as.character(unlist(labels[2L, c(3L, 14L)], use.names = FALSE)),
+                      c("DISTRIBUCIÓN", "CONCENTRACIÓN")),
+            identical(as.character(unlist(labels[3L, c(3L, 14L)], use.names = FALSE)),
+                      c("Población y porcentaje (%)", "Millones de USD y participación (%)")))
   pane <- xml2::xml_find_first(sheet_doc, "/worksheet/sheetViews/sheetView/pane")
   stopifnot(xml2::xml_attr(pane, "xSplit") == "2", xml2::xml_attr(pane, "ySplit") == "4")
   invisible(TRUE)
@@ -59,8 +157,8 @@ validate_excel_export <- function() {
   stopifnot(file.exists(path), first$records == nrow(reference$distribution_concentration_ingpc))
   verify_excel_file(reference, path)
   cat("PASS: Excel headers, labels, order, dimensions and numeric readback\n")
-  verify_excel_presentation(path, first$indicators, first$periods)
-  cat("PASS: Excel number formats, merged ranges, frozen panes and no formulas\n")
+  verify_excel_presentation(path, reference$indicators, first$periods)
+  cat("PASS: Excel number formats, visual groups, bold emphasis, white indicator separators, grey title, blue headers, blue-grey block outlines, cell alignment, concise headers, merged ranges, frozen panes and no formulas\n")
 
   second <- export_excel(path)
   stopifnot(identical(first, second), identical(list.files(root, all.files = TRUE, no.. = TRUE),

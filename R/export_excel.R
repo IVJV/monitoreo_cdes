@@ -30,35 +30,84 @@ write_excel_workbook <- function(records, path) {
   }
   title <- openxlsx::createStyle(fontSize = 14, textDecoration = "bold",
                                  halign = "center", valign = "center",
-                                 fgFill = "#234B40", fontColour = "#FFFFFF")
+                                 fgFill = "#E7E6E6", fontColour = "#17365D")
   group1 <- openxlsx::createStyle(textDecoration = "bold", halign = "center",
-                                  valign = "center", fgFill = "#D8E9DF")
+                                  valign = "center", fgFill = "#2F5496",
+                                  fontColour = "#FFFFFF")
   group2 <- openxlsx::createStyle(textDecoration = "bold", halign = "center",
-                                  valign = "center", fgFill = "#DCE7EE")
-  subtitle <- openxlsx::createStyle(textDecoration = "italic", halign = "center")
+                                  valign = "center", fgFill = "#2F5496",
+                                  fontColour = "#FFFFFF")
+  subtitle <- openxlsx::createStyle(textDecoration = "italic", halign = "center",
+                                    valign = "center", fgFill = "#2F5496", fontColour = "#FFFFFF")
   header <- openxlsx::createStyle(textDecoration = "bold", halign = "center",
-                                  valign = "center", border = "Bottom")
+                                  valign = "center", border = "Bottom",
+                                  fgFill = "#2F5496", fontColour = "#FFFFFF",
+                                  borderColour = "#708399")
   period_style <- openxlsx::createStyle(textDecoration = "bold", halign = "center",
-                                        valign = "center", fgFill = "#EFF4F1")
+                                        valign = "center", fgFill = "#FFFFFF", fontColour = "#000000")
   indicator_style <- openxlsx::createStyle(halign = "left", valign = "center",
                                            wrapText = TRUE)
-  number_style <- openxlsx::createStyle(numFmt = "#,##0", halign = "right")
-  income_style <- openxlsx::createStyle(numFmt = "#,##0.00", halign = "right")
-  percent_style <- openxlsx::createStyle(numFmt = "0.0%", halign = "right")
-  total_style <- openxlsx::createStyle(textDecoration = "bold", fgFill = "#F1F4F3")
-  boundary_style <- openxlsx::createStyle(border = "Top", borderColour = "#82958F")
+  number_style <- openxlsx::createStyle(numFmt = "#,##0", halign = "right", valign = "center")
+  income_style <- openxlsx::createStyle(numFmt = "#,##0.00", halign = "right", valign = "center")
+  percent_style <- openxlsx::createStyle(numFmt = "0.0%", halign = "right", valign = "center")
+  total_style <- openxlsx::createStyle(textDecoration = "bold")
+  # Historical CDES header colour and subtle blue-grey block outlines.
+  boundary_style <- openxlsx::createStyle(border = "Top", borderColour = "#708399",
+                                           borderStyle = "thin")
+  bottom_boundary_style <- openxlsx::createStyle(border = "Bottom", borderColour = "#708399",
+                                                  borderStyle = "thin")
+  left_boundary_style <- openxlsx::createStyle(border = "Left", borderColour = "#708399",
+                                                borderStyle = "thin")
+  right_boundary_style <- openxlsx::createStyle(border = "Right", borderColour = "#708399",
+                                                 borderStyle = "thin")
 
-  write_merged("DISTRIBUCIÓN Y CONCENTRACIÓN DEL INGRESO PER CÁPITA", 1L, 1:24, title)
-  write_merged("Tabla 1 — DISTRIBUCIÓN DE LA POBLACIÓN POR DECILES DE INGRESO PER CÁPITA",
+  # Historical B02.6 Visual_Group: presentation only, not Level/Parent.
+  visual_groups <- list(
+    "poblacion_total",
+    c("menor_15", "pet"),
+    c("pea", "pei"),
+    c("poblacion_ocupada", "desempleo"),
+    c("empleo_adecuado", "subempleo", "otro_empleo_inadecuado",
+      "empleo_no_remunerado", "empleo_no_clasificado"),
+    c("subempleo_tiempo", "subempleo_ingresos", "desempleo_abierto", "desempleo_oculto")
+  )
+  palette <- c("#4F6FA3", "#6F8FB5", "#8FA8C5", "#AABACD", "#C0CBD8", "#D6DCE4")
+  visual_group <- match(indicators$indicator_code, unlist(visual_groups))
+  group_index <- rep(seq_along(visual_groups), lengths(visual_groups))[visual_group]
+  if (anyNA(group_index)) stop("El Excel contiene indicadores sin grupo cromático.")
+  visual_styles <- lapply(seq_along(palette), function(g) {
+    openxlsx::createStyle(fgFill = palette[g],
+                         fontColour = if (g == 1L) "#FFFFFF" else "#142132")
+  })
+  emphasis_style <- openxlsx::createStyle(textDecoration = "bold")
+  indicator_separator_style <- openxlsx::createStyle(border = "Bottom",
+                                                       borderColour = "#FFFFFF",
+                                                       borderStyle = "thin")
+
+  write_merged("DISTRIBUCIÓN Y CONCENTRACIÓN DEL INGRESO PER CÁPITA POR DECILES", 1L, 1:24, title)
+  write_merged("DISTRIBUCIÓN",
                2L, 3:13, group1)
-  write_merged("Tabla 2 — CONCENTRACIÓN DEL INGRESO PER CÁPITA POR DECILES",
+  write_merged("CONCENTRACIÓN",
                2L, 14:24, group2)
-  write_merged("Población y porcentaje de la población", 3L, 3:13, subtitle)
-  write_merged("Ingreso per cápita (millones de USD) y participación (%)", 3L, 14:24, subtitle)
-  openxlsx::writeData(wb, sheet, matrix(c("Periodo", "Indicador", decile_labels,
-                                          decile_labels), nrow = 1L),
-                      startRow = 4L, colNames = FALSE)
-  openxlsx::addStyle(wb, sheet, header, rows = 4L, cols = 1:24, gridExpand = TRUE)
+  write_merged("Población y porcentaje (%)", 3L, 3:13, subtitle)
+  write_merged("Millones de USD y participación (%)", 3L, 14:24, subtitle)
+  # Shared row headers span the three header levels, as in the reference workbook.
+  openxlsx::writeData(wb, sheet, matrix(c("Periodo", "Indicador"), nrow = 1L),
+                      startRow = 2L, colNames = FALSE)
+  for (column in 1:2) {
+    openxlsx::mergeCells(wb, sheet, cols = column, rows = 2:4)
+  }
+  openxlsx::addStyle(wb, sheet, group1, rows = 2:4, cols = 1:2, gridExpand = TRUE)
+  openxlsx::writeData(wb, sheet, matrix(rep(decile_labels, 2L), nrow = 1L),
+                      startRow = 4L, startCol = 3L, colNames = FALSE)
+  openxlsx::addStyle(wb, sheet, header, rows = 4L, cols = 1:24,
+                     gridExpand = TRUE, stack = TRUE)
+  openxlsx::addStyle(wb, sheet, boundary_style, rows = 1L, cols = 1:24,
+                     gridExpand = TRUE, stack = TRUE)
+  openxlsx::addStyle(wb, sheet, bottom_boundary_style, rows = 1L, cols = 1:24,
+                     gridExpand = TRUE, stack = TRUE)
+  openxlsx::addStyle(wb, sheet, bottom_boundary_style, rows = 2:3, cols = 3:24,
+                     gridExpand = TRUE, stack = TRUE)
 
   # Each period occupies 2 rows per indicator, with identical row keys in both tables.
   for (p in seq_along(periods)) {
@@ -94,12 +143,38 @@ write_excel_workbook <- function(records, path) {
     openxlsx::addStyle(wb, sheet, number_style, rows = absolute_rows, cols = 3:13, gridExpand = TRUE)
     openxlsx::addStyle(wb, sheet, income_style, rows = absolute_rows, cols = 14:24, gridExpand = TRUE)
     openxlsx::addStyle(wb, sheet, percent_style, rows = percent_rows, cols = 3:24, gridExpand = TRUE)
+    # Apply the same visual group to both measures and both tables.
+    for (i in seq_len(n)) {
+      indicator_rows <- absolute_rows[i] + 0:1
+      openxlsx::addStyle(wb, sheet, visual_styles[[group_index[i]]],
+                         rows = indicator_rows, cols = 2:24, gridExpand = TRUE, stack = TRUE)
+      if (indicators$indicator_code[i] == "poblacion_total") {
+        openxlsx::addStyle(wb, sheet, emphasis_style, rows = indicator_rows, cols = 2:24,
+                           gridExpand = TRUE, stack = TRUE)
+      }
+    }
+    # Separate indicators, not the two measures within each indicator.
+    if (n > 1L) {
+      openxlsx::addStyle(wb, sheet, indicator_separator_style,
+                         rows = percent_rows[-n], cols = 2:24,
+                         gridExpand = TRUE, stack = TRUE)
+    }
     openxlsx::addStyle(wb, sheet, total_style, rows = rows, cols = c(3L, 14L),
                        gridExpand = TRUE, stack = TRUE)
     openxlsx::addStyle(wb, sheet, boundary_style, rows = first, cols = 1:24,
                        gridExpand = TRUE, stack = TRUE)
+    openxlsx::addStyle(wb, sheet, bottom_boundary_style, rows = tail(rows, 1L), cols = 1:24,
+                       gridExpand = TRUE, stack = TRUE)
     openxlsx::setRowHeights(wb, sheet, rows = rows, heights = 17)
   }
+  # Outline the shared keys and the two tables without changing their columns.
+  all_rows <- seq_len(4L + 2L * n * length(periods))
+  openxlsx::addStyle(wb, sheet, left_boundary_style, rows = all_rows, cols = 1L,
+                     gridExpand = TRUE, stack = TRUE)
+  openxlsx::addStyle(wb, sheet, right_boundary_style, rows = all_rows, cols = 24L,
+                     gridExpand = TRUE, stack = TRUE)
+  openxlsx::addStyle(wb, sheet, right_boundary_style, rows = all_rows[-1L], cols = c(1L, 2L, 13L),
+                     gridExpand = TRUE, stack = TRUE)
   openxlsx::setColWidths(wb, sheet, cols = 1:2, widths = c(12, 45))
   openxlsx::setColWidths(wb, sheet, cols = 3:24, widths = 14)
   openxlsx::setRowHeights(wb, sheet, rows = 1:4, heights = c(27, 24, 20, 22))
@@ -118,9 +193,12 @@ verify_excel_file <- function(records, path) {
   n <- nrow(indicators)
   sheet <- excel_sheet_name
   if (!identical(openxlsx::getSheetNames(path), sheet)) stop("Hojas Excel inesperadas.")
-  header <- openxlsx::read.xlsx(path, sheet = sheet, rows = 4L, colNames = FALSE)
+  header <- openxlsx::read.xlsx(path, sheet = sheet, rows = 2:4, colNames = FALSE,
+                                skipEmptyRows = FALSE, skipEmptyCols = FALSE,
+                                fillMergedCells = TRUE)
   deciles <- c("Total", paste("Decil", 1:10))
-  stopifnot(identical(as.character(unlist(header, use.names = FALSE)),
+  stopifnot(nrow(header) == 3L, ncol(header) == 24L,
+            identical(as.character(unlist(header[3L, ], use.names = FALSE)),
                       c("Periodo", "Indicador", deciles, deciles)))
   data <- openxlsx::read.xlsx(path, sheet = sheet, startRow = 5L, colNames = FALSE,
                               skipEmptyRows = FALSE, skipEmptyCols = FALSE,
