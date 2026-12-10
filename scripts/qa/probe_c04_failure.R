@@ -129,7 +129,7 @@ run_probe <- function() {
     "RA generado" = file.exists(ra_path),
     "RA indica rechazo" = has_failure_text,
     "RT no actualizado" = !file.exists(rt_path),
-    "Sin publicaciones individuales" = no_pubs,
+    "Sin publicaciones estadísticas" = no_pubs,
     "Persistencia bloqueada antes de conectar" = production_rejected
   )
 

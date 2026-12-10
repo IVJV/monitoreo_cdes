@@ -323,7 +323,7 @@ verify_excel_file <- function(records, path) {
   invisible(TRUE)
 }
 
-export_excel <- function(path = "output/excel/monitoreo_cdes.xlsx") {
+export_excel <- function(path = "output/publications/excel/monitoreo_cdes.xlsx") {
   records <- read_approved_results()
   dir.create(dirname(path), recursive = TRUE, showWarnings = FALSE)
   staging <- tempfile(".excel_stage_", tmpdir = normalizePath(dirname(path), winslash = "/", mustWork = TRUE), fileext = ".xlsx")

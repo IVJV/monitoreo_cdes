@@ -3,7 +3,7 @@
 # ==============================================================================
 # PostgreSQL remains the authoritative source; no statistical recalculation.
 
-source("R/approved_results.R")
+source("R/data_access/approved_results.R")
 
 # Preserve the existing Parquet entry points for its runner and QA.
 read_parquet_source <- read_approved_results
@@ -24,7 +24,7 @@ verify_parquet_files <- function(records, output_dir) {
   invisible(TRUE)
 }
 
-export_parquet <- function(output_dir = "output/parquet") {
+export_parquet <- function(output_dir = "output/publications/parquet") {
   records <- read_parquet_source()
   validate_parquet_records(records)
   parent <- dirname(output_dir)

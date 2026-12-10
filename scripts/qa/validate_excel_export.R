@@ -2,8 +2,8 @@
 # Excel export QA — run against an unchanged database during this test
 # ==============================================================================
 source("R/C04_persistencia_resultados.R")
-source("R/approved_results.R")
-source("R/export_excel.R")
+source("R/data_access/approved_results.R")
+source("R/exports/export_excel.R")
 
 # Inspect the actual XLSX XML, including numeric formats and merged ranges.
 verify_excel_presentation <- function(path, indicators, periods) {
@@ -188,6 +188,8 @@ verify_excel_presentation <- function(path, indicators, periods) {
 }
 
 validate_excel_export <- function() {
+  stopifnot(identical(formals(export_excel)$path, "output/publications/excel/monitoreo_cdes.xlsx"))
+  cat("PASS: Productive publication path\n")
   root <- tempfile("excel_qa_")
   dir.create(root)
   on.exit(unlink(root, recursive = TRUE), add = TRUE)
