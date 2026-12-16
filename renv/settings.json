@@ -2,9 +2,7 @@
   "bioconductor.enabled": true,
   "bioconductor.version": null,
   "external.libraries": [],
-  "ignored.packages": [
-    "shiny"
-  ],
+  "ignored.packages": [],
   "lockfile.sanitize": true,
   "package.dependency.fields": [
     "Imports",
