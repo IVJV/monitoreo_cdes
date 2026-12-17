@@ -10,6 +10,7 @@ rap_main <- function() {
     stop("Uso: Rscript scripts/run_rap.R data/raw/ENEMDU_YYYY_MM.sav")
 
   source("scripts/load_rap.R")
+  source("R/data_access/connection.R")
   source("R/C04_persistencia_resultados.R")
 
   # Reuse the existing A01–C04 computation and its independent verification.

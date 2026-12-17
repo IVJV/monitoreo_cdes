@@ -49,7 +49,7 @@ run_probe <- function() {
   # The copy must never connect to the actual database, even if credentials
   # are inherited from the parent session. A connection attempt is a failure.
   cat('\nconnect_stage_c_postgresql <- function() stop("UNEXPECTED_DB_CONNECTION")\n',
-      file = file.path(sandbox, "R", "C04_persistencia_resultados.R"), append = TRUE)
+      file = file.path(sandbox, "R", "data_access", "connection.R"), append = TRUE)
   for (config in c("_quarto.yml", "_quarto-audit.yml", "_quarto-technical.yml")) {
     if (!isTRUE(file.copy(config, sandbox))) stop("No se pudo copiar ", config)
   }

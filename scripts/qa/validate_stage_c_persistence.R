@@ -6,6 +6,7 @@
 
 main <- function() {
   source("scripts/load_rap.R")
+  source("R/data_access/connection.R")
   source("R/C04_persistencia_resultados.R")
 
   context <- build_report_context("data/raw/ENEMDU_2008_12.sav")

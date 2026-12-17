@@ -1,7 +1,7 @@
 # ==============================================================================
 # Excel export QA — run against an unchanged database during this test
 # ==============================================================================
-source("R/C04_persistencia_resultados.R")
+source("R/data_access/connection.R")
 source("R/data_access/approved_results.R")
 source("R/exports/export_excel.R")
 

@@ -1,7 +1,7 @@
 # ==============================================================================
 # Productive consolidated Excel export — run from the project root
 # ==============================================================================
-source("R/C04_persistencia_resultados.R")
+source("R/data_access/connection.R")
 source("R/data_access/approved_results.R")
 source("R/exports/export_excel.R")
 

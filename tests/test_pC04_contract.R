@@ -6,6 +6,7 @@
 
 source("R/validation_errors.R")
 source("R/C04_verificacion_tablas.R")
+source("R/data_access/connection.R")
 source("R/C04_persistencia_resultados.R")
 
 assert <- function(condition, message) {
