@@ -6,7 +6,15 @@ page_fluid(
 
   h2("Monitoreo: pobreza y condiciones laborales"),
 
-  actionButton("check_session", "Comprobar funcionamiento"),
+  selectInput(
+    "period",
+    "Periodo:",
+    choices = character(0)
+  ),
 
-  textOutput("session_status")
+  h4("Poblacion total por indicador"),
+
+  tableOutput("population_table"),
+
+  textOutput("data_status")
 )
