@@ -1,20 +1,25 @@
 # Application user interface
 
-page_fluid(
-  theme = bs_theme(version = 5),
-  title = "Monitoreo CDES",
+app_navigation(
 
-  h2("Monitoreo: pobreza y condiciones laborales"),
+  visualizers = bslib::layout_sidebar(
 
-  selectInput(
-    "period",
-    "Periodo:",
-    choices = character(0)
-  ),
+    sidebar = bslib::sidebar(
+      title = "Filtros",
 
-  h4("Poblacion total por indicador"),
+      selectInput(
+        "period",
+        "Período:",
+        choices = character(0)
+      )
+    ),
 
-  tableOutput("population_table"),
+    h3("Monitoreo: pobreza y condiciones laborales"),
 
-  textOutput("data_status")
+    h4("Población total por indicador"),
+
+    tableOutput("population_table"),
+
+    textOutput("data_status")
+  )
 )
